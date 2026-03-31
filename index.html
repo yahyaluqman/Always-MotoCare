@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Always MotoCare - Asisten Servis Motor</title>
+    <link rel="icon" type="image/ico" href="motor.png">
+    <style>
+        :root {
+            --bg: #0f172a;
+            --card: #1e293b;
+            --primary: #38bdf8;
+            --text: #f1f5f9;
+            --danger: #ef4444;
+            --warning: #f59e0b;
+            --success: #10b981;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 20px;
+        }
+
+        .container { max-width: 900px; margin: auto; }
+
+        header { text-align: center; margin-bottom: 30px; }
+
+        .setup-section {
+            background: var(--card);
+            padding: 25px;
+            border-radius: 16px;
+            text-align: center;
+            margin-bottom: 30px;
+            border: 1px solid #334155;
+        }
+
+        input {
+            background: #0f172a;
+            border: 1px solid var(--primary);
+            color: white;
+            padding: 12px;
+            border-radius: 8px;
+            margin-top: 10px;
+            text-align: center;
+        }
+
+        .grid-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 20px;
+        }
+
+        .card {
+            background: var(--card);
+            padding: 20px;
+            border-radius: 16px;
+            border: 1px solid #334155;
+            transition: 0.3s;
+        }
+
+        .progress-bg { background: #334155; height: 10px; border-radius: 5px; margin: 15px 0; }
+        .progress-fill { height: 100%; border-radius: 5px; transition: width 0.5s; }
+
+        .btn-update {
+            background: var(--success);
+            color: white; border: none; padding: 10px 15px;
+            border-radius: 6px; cursor: pointer; font-weight: bold;
+        }
+
+        .history-table {
+            width: 100%; margin-top: 20px; border-collapse: collapse; background: var(--card);
+            border-radius: 12px; overflow: hidden;
+        }
+
+        .history-table th, .history-table td { padding: 12px; text-align: left; border-bottom: 1px solid #334155; }
+        
+        .reset-btn {
+            background: transparent; color: var(--danger); border: 1px solid var(--danger);
+            padding: 5px 10px; border-radius: 5px; cursor: pointer; margin-top: 15px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h1>🏍️ Always MotoCare</h1>
+        <p>Pantau jadwal servis motormu sesuai standar</p>
+    </header>
+
+    <section class="setup-section">
+        <label>👤 Nama Pemilik / Nama Motor:</label><br>
+        <input type="text" id="ownerName" placeholder="Contoh: Vario Andi" style="width: 250px;"><br><br>
+        <label>🔢 Odometer Saat Ini (KM):</label><br>
+        <input type="number" id="currentKm" placeholder="0"><br>
+        <button class="reset-btn" onclick="resetAll()">Reset Semua Data</button>
+    </section>
+
+    <div class="grid-container" id="maintenanceGrid"></div>
+
+    <section style="margin-top: 40px;">
+        <h2 style="color: var(--primary)">📋 Riwayat Servis</h2>
+        <div style="overflow-x: auto;">
+            <table class="history-table">
+                <thead>
+                    <tr>
+                        <th>Pemilik</th>
+                        <th>Komponen</th>
+                        <th>KM</th>
+                        <th>Tanggal & Waktu</th>
+                    </tr>
+                </thead>
+                <tbody id="historyBody"></tbody>
+            </table>
+        </div>
+    </section>
+</div>
+
+<footer>
+<div class="footer-bottom" style="margin-top: 70px;">
+
+        <p>Hak Cipta &copy; 2026 🏍️ Always MotoCare. Hak Cipta Dilindungi.</p>
+
+    </div>
+
+</footer>
+</div>
+
+<script>
+    // Standar Interval Berdasarkan Rekomendasi Umum
+    const defaultData = [
+        { id: 1, name: "Oli Mesin", interval: 2500, lastService: 0 },
+        { id: 2, name: "Oli Gardan", interval: 8000, lastService: 0 },
+        { id: 3, name: "Filter Udara", interval: 12000, lastService: 0 },
+        { id: 4, name: "Servis CVT", interval: 10000, lastService: 0 },
+        { id: 5, name: "V-Belt", interval: 24000, lastService: 0 },
+        { id: 6, name: "Busi", interval: 8000, lastService: 0 }
+    ];
+
+    let appData = JSON.parse(localStorage.getItem('motoCareData')) || defaultData;
+    let historyData = JSON.parse(localStorage.getItem('motoCareHistory')) || [];
+    let currentKm = localStorage.getItem('currentKm') || 0;
+    let ownerName = localStorage.getItem('motoOwner') || "";
+
+    const inputKm = document.getElementById('currentKm');
+    const inputOwner = document.getElementById('ownerName');
+
+    inputKm.value = currentKm;
+    inputOwner.value = ownerName;
+
+    inputKm.addEventListener('input', (e) => {
+        currentKm = parseInt(e.target.value) || 0;
+        localStorage.setItem('currentKm', currentKm);
+        render();
+    });
+
+    inputOwner.addEventListener('input', (e) => {
+        ownerName = e.target.value;
+        localStorage.setItem('motoOwner', ownerName);
+    });
+
+    function updateService(id) {
+        const index = appData.findIndex(item => item.id === id);
+        const name = appData[index].name;
+        const owner = ownerName || "Umum";
+
+        appData[index].lastService = currentKm;
+
+        const now = new Date();
+        const time = `${now.toLocaleDateString('id-ID')} | ${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}`;
+
+        historyData.unshift({ owner, name, km: currentKm, time });
+        if(historyData.length > 10) historyData.pop();
+
+        localStorage.setItem('motoCareData', JSON.stringify(appData));
+        localStorage.setItem('motoCareHistory', JSON.stringify(historyData));
+        render();
+    }
+
+    function resetAll() {
+        if(confirm("Hapus semua data dan riwayat?")) {
+            localStorage.clear();
+            location.reload();
+        }
+    }
+
+    function render() {
+        const grid = document.getElementById('maintenanceGrid');
+        grid.innerHTML = '';
+        appData.forEach(item => {
+            const next = item.lastService + item.interval;
+            const used = currentKm - item.lastService;
+            let percent = Math.min(Math.max((used / item.interval) * 100, 0), 100);
+            
+            let color = "var(--success)";
+            if(percent > 90) color = "var(--danger)";
+            else if(percent > 70) color = "var(--warning)";
+
+            grid.innerHTML += `
+                <div class="card">
+                    <h3>${item.name}</h3>
+                    <div style="font-size: 0.8rem; opacity: 0.7">Terakhir: ${item.lastService} KM</div>
+                    <div class="progress-bg"><div class="progress-fill" style="width:${percent}%; background:${color}"></div></div>
+                    <div style="display:flex; justify-content:space-between; align-items:center">
+                        <span style="font-size:0.9rem">Sisa: <b>${Math.max(next - currentKm, 0)} KM</b></span>
+                        <button class="btn-update" onclick="updateService(${item.id})">UPDATE</button>
+                    </div>
+                </div>
+            `;
+        });
+
+        const historyBody = document.getElementById('historyBody');
+        historyBody.innerHTML = historyData.map(h => `
+            <tr>
+                <td><b>${h.owner}</b></td>
+                <td>${h.name}</td>
+                <td>${h.km} KM</td>
+                <td style="color:#94a3b8; font-size:0.8rem">${h.time}</td>
+            </tr>
+        `).join('') || '<tr><td colspan="4" style="text-align:center; padding:20px">Belum ada riwayat.</td></tr>';
+    }
+
+    render();
+</script>
+
+</body>
+</html>
